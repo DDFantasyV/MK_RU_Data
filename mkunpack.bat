@@ -1,10 +1,8 @@
 @echo off
 chcp 65001 >nul
 
-rem 固定工作目录，保证相对路径（Live、PT、pfsunpack.exe、web）始终可用
 cd /d "%~dp0"
 
-rem 任一步骤报错都会置 1，最后据此跳过站点构建与自动推送
 set "FAILED="
 set "SUCCESS="
 
@@ -26,28 +24,50 @@ for /f "tokens=1,2 delims=." %%a in ("%chs_version%") do (
     set "major_ver=%%a"
     set "minor_ver=%%b"
 )
+
+set "old_major_ver=%major_ver%"
 set /a old_minor_ver=minor_ver - 1
+if %old_minor_ver% lss 1 (
+    set /a old_major_ver=major_ver - 1
+    set "old_minor_ver=12"
+)
 if %old_minor_ver% lss 10 (
     set "old_minor_ver=0%old_minor_ver%"
 )
-set "old_version=%major_ver%.%old_minor_ver%"
+set "old_version=%old_major_ver%.%old_minor_ver%"
 if not exist "Live\%old_version%" (
 	ren "Live\latest" "%old_version%"
 	mkdir "Live\latest"
 )
 
 echo 复制 idx 到 res_packages...
-copy %LIVE_GAME_DIR%\bin\%bin_version%\idx\*  %LIVE_GAME_DIR%\res_packages >nul
+if not exist "%LIVE_GAME_DIR%\bin\%bin_version%\idx" (
+    echo [ERROR] 未找到正式服 idx 目录: %LIVE_GAME_DIR%\bin\%bin_version%\idx
+    set "FAILED=1"
+    goto :finish
+)
+
+for %%f in ("%LIVE_GAME_DIR%\res_packages\*.idx") do (
+    if not exist "%LIVE_GAME_DIR%\bin\%bin_version%\idx\%%~nxf" del /q "%%f"
+)
+copy "%LIVE_GAME_DIR%\bin\%bin_version%\idx\*" "%LIVE_GAME_DIR%\res_packages" >nul
 if errorlevel 1 (
     echo [ERROR] 复制正式服 idx 失败
     set "FAILED=1"
+    goto :finish
 )
 
 echo 拆包目标文件...
-pfsunpack.exe -x -I content/GameParams_py2.data -I content/GameParams_py3.data -I content/assets.bin -I content/gameplay/*/ship/*/*/*.splash %LIVE_GAME_DIR%\res_packages -o Live\latest
+pfsunpack.exe -x -I content/GameParams_py2.data -I content/GameParams_py3.data -I content/assets.bin -I content/gameplay/*/ship/*/*/*.splash "%LIVE_GAME_DIR%\res_packages" -o Live\latest
+if errorlevel 1 (
+    echo [ERROR] 正式服拆包失败
+    set "FAILED=1"
+    goto :finish
+)
 if not exist "Live\latest\content\GameParams_py2.data" if not exist "Live\latest\GameParams.data" (
     echo [ERROR] 未找到正式服 GameParams 文件
     set "FAILED=1"
+    goto :finish
 )
 
 echo 复制本地化文本...
@@ -75,28 +95,50 @@ for /f "tokens=1,2,3 delims=." %%a in ("%temp_ver%") do (
     set "minor_ver=%%b"
     set "rev_part=%%c"
 )
+
+set "old_major_ver=%major_ver%"
 set /a old_minor_ver=minor_ver - 1
+if %old_minor_ver% lss 1 (
+    set /a old_major_ver=major_ver - 1
+    set "old_minor_ver=12"
+)
 if %old_minor_ver% lss 10 (
     set "old_minor_ver=0%old_minor_ver%"
 )
-set "old_version=%major_ver%.%old_minor_ver%_%rev_part%"
+set "old_version=%old_major_ver%.%old_minor_ver%_%rev_part%"
 if not exist "PT\%old_version%" (
 	ren "PT\latest" "%old_version%"
 	mkdir "PT\latest"
 )
 
 echo 复制 idx 到 res_packages...
-copy %PT_GAME_DIR%\bin\%bin_version%\idx\*  %PT_GAME_DIR%\res_packages >nul
+if not exist "%PT_GAME_DIR%\bin\%bin_version%\idx" (
+    echo [ERROR] 未找到测试服 idx 目录: %PT_GAME_DIR%\bin\%bin_version%\idx
+    set "FAILED=1"
+    goto :finish
+)
+
+for %%f in ("%PT_GAME_DIR%\res_packages\*.idx") do (
+    if not exist "%PT_GAME_DIR%\bin\%bin_version%\idx\%%~nxf" del /q "%%f"
+)
+copy "%PT_GAME_DIR%\bin\%bin_version%\idx\*" "%PT_GAME_DIR%\res_packages" >nul
 if errorlevel 1 (
     echo [ERROR] 复制测试服 idx 失败
     set "FAILED=1"
+    goto :finish
 )
 
 echo 拆包目标文件...
-pfsunpack.exe -x -I content/GameParams_py2.data -I content/GameParams_py3.data -I content/assets.bin -I content/gameplay/*/ship/*/*/*.splash %PT_GAME_DIR%\res_packages -o PT\latest
+pfsunpack.exe -x -I content/GameParams_py2.data -I content/GameParams_py3.data -I content/assets.bin -I content/gameplay/*/ship/*/*/*.splash "%PT_GAME_DIR%\res_packages" -o PT\latest
+if errorlevel 1 (
+    echo [ERROR] 测试服拆包失败
+    set "FAILED=1"
+    goto :finish
+)
 if not exist "PT\latest\content\GameParams_py2.data" if not exist "PT\latest\GameParams.data" (
     echo [ERROR] 未找到测试服 GameParams 文件
     set "FAILED=1"
+    goto :finish
 )
 
 echo 复制本地化文本...
